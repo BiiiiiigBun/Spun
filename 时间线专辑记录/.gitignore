@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.work/
+.env*
+.DS_Store
+cover flow示例.jpeg
+test-results/
+playwright-report/

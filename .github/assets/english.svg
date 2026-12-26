@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="158" height="40" viewBox="0 0 158 40" role="img" aria-labelledby="title">
+  <title id="title">Read in English</title>
+  <rect x=".5" y=".5" width="157" height="39" rx="19.5" fill="#ffbd58" stroke="#bd7b13"/>
+  <g fill="none" stroke="#1b1c1f" stroke-width="1.5">
+    <circle cx="23" cy="20" r="9"/>
+    <ellipse cx="23" cy="20" rx="4" ry="9"/>
+    <path d="M14 20h18"/>
+  </g>
+  <text x="93" y="25" text-anchor="middle" fill="#1b1c1f" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="14">Read in English</text>
+</svg>

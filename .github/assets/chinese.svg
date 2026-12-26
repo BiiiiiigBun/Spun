@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="158" height="40" viewBox="0 0 158 40" role="img" aria-labelledby="title">
+  <title id="title">切换到中文</title>
+  <rect x=".5" y=".5" width="157" height="39" rx="19.5" fill="#ffbd58" stroke="#bd7b13"/>
+  <g fill="none" stroke="#1b1c1f" stroke-width="1.5">
+    <circle cx="30" cy="20" r="9"/>
+    <ellipse cx="30" cy="20" rx="4" ry="9"/>
+    <path d="M21 20h18"/>
+  </g>
+  <text x="94" y="25.5" text-anchor="middle" fill="#1b1c1f" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-weight="bold" font-size="16">切换到中文</text>
+</svg>

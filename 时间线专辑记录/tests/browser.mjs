@@ -12,7 +12,8 @@ page.on('console', message => {
 page.setDefaultTimeout(12000)
 const button = name => page.getByRole('button', { name, exact: true })
 const front = page.locator('.current .front')
-const back = page.locator('.turned .liner')
+const dialog = page.locator('dialog.album-detail[open]')
+const back = dialog.locator('.liner')
 const title = page.locator('h1')
 const score = (parent, value) => parent.locator('.stars button').nth(value - 1)
 
@@ -33,6 +34,93 @@ async function verifyLayout(width, height) {
     const box = node.getBoundingClientRect()
     return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
   }))
+  const angles = await page.locator('.current').evaluate(node => {
+    const yaw = cover => new DOMMatrix(getComputedStyle(cover).transform).m31
+    return [yaw(node.previousElementSibling), yaw(node), yaw(node.nextElementSibling)]
+  })
+  assert.ok(angles[0] > 0 && Math.abs(angles[1]) < 0.001 && angles[2] < 0)
+}
+
+async function expectFocus(name) {
+  await page.waitForFunction(expected => {
+    const flow = document.querySelector('.flow:not(.moving):not(.showing-back)')
+    if (flow?.querySelector('h1')?.textContent !== expected) return false
+    const rect = flow.querySelector('.current .front').getBoundingClientRect()
+    return Math.abs(rect.width - rect.height) < 1 && Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 1
+  }, name)
+  assert.equal(await dialog.count(), 0)
+}
+
+async function focusSide(selector, expected) {
+  const cover = page.locator(selector)
+  const before = await cover.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).m31)
+  await Promise.all([
+    page.waitForFunction(({ selector, before }) => {
+      const node = document.querySelector('.flow.moving ' + selector)
+      if (!node) return false
+      const ratio = new DOMMatrix(getComputedStyle(node).transform).m31 / before
+      return ratio > 0 && ratio < 1 && !document.querySelector('dialog[open]')
+    }, { selector, before }),
+    cover.locator('.front').click(),
+  ])
+  await expectFocus(expected)
+}
+
+async function verifyDismissal(name) {
+  for (const side of ['top', 'bottom', 'left', 'right']) {
+    await front.click()
+    await back.locator('.song').first().waitFor()
+    await back.locator('.return').hover()
+    assert.ok((await back.textContent()).includes(name))
+    if (side === 'top') {
+      const songs = back.locator('.songs')
+      await songs.hover()
+      await page.mouse.wheel(0, 350)
+      await page.waitForFunction(() => document.querySelector('dialog.album-detail[open] .songs')?.scrollTop > 0)
+      assert.equal(await title.textContent(), name)
+    }
+    const rect = await dialog.boundingBox()
+    const { width, height } = page.viewportSize()
+    const outside = {
+      top: [width / 2, rect.y - 10],
+      bottom: [width / 2, rect.y + rect.height + 10],
+      left: [rect.x / 2, height / 2],
+      right: [(width + rect.x + rect.width) / 2, height / 2],
+    }
+    await page.mouse.click(...outside[side])
+    await dialog.waitFor({ state: 'hidden' })
+    await expectFocus(name)
+  }
+}
+
+async function verifyBlankSpaceGestures(origin, next) {
+  const { top, bottom } = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect()
+    return {
+      top: (box('.toolbar').bottom + box('.date').top) / 2,
+      bottom: (box('.caption').bottom + box('.transport').top) / 2,
+    }
+  })
+  for (const y of [top, bottom]) {
+    await page.mouse.move(350, y)
+    await page.mouse.down()
+    await page.mouse.move(150, y, { steps: 10 })
+    await page.waitForTimeout(120)
+    await page.mouse.up()
+    await expectFocus(next)
+    await page.mouse.wheel(-190, 0)
+    await expectFocus(origin)
+  }
+}
+
+async function verifyEdition(query, title, count) {
+  await page.getByLabel('专辑名或歌手名').fill(query)
+  const first = page.locator('.catalog-results .catalog-row').first()
+  await first.locator('strong').filter({ hasText: title }).waitFor()
+  await first.click()
+  await page.locator('.catalog-tracks li').first().waitFor()
+  assert.equal(await page.locator('.catalog-tracks li').count(), count)
+  await button('返回搜索结果').click()
 }
 
 try {
@@ -43,23 +131,26 @@ try {
   }
   assert.equal(await title.textContent(), 'In Rainbows')
   await page.waitForFunction(() => document.querySelector('.current .art')?.naturalWidth >= 600)
-  const right = page.locator('.current + .cover .front')
-  await right.click()
-  await back.waitFor()
-  await back.locator('.song').first().waitFor()
-  assert.match(await back.locator('strong').textContent(), /Viva La Vida/i)
-  await button('返回封面').click()
+  const next = 'Viva La Vida or Death and All His Friends'
+  await focusSide('.current + .cover', next)
+  await page.setViewportSize({ width: 1366, height: 600 })
+  await verifyDismissal(next)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await focusSide('.cover:has(+ .current)', 'In Rainbows')
+  await verifyBlankSpaceGestures('In Rainbows', next)
+  await page.keyboard.press('ArrowRight')
+  await expectFocus(next)
   await page.keyboard.press('ArrowLeft')
-  await page.waitForFunction(() => document.querySelector('h1').textContent === 'In Rainbows')
+  await expectFocus('In Rainbows')
   await page.mouse.move(650, 320)
   await page.mouse.down()
   await page.mouse.move(450, 320, { steps: 10 })
   await page.waitForTimeout(120)
   await page.mouse.up()
-  await page.waitForTimeout(420)
-  assert.match(await title.textContent(), /Viva La Vida/i)
-  assert.equal(await back.count(), 0)
+  await expectFocus(next)
   await button('记录新专辑').click()
+  await verifyEdition('lady Gaga的mayhem', /^MAYHEM$/, 14)
+  await verifyEdition('lana del rey的born to die - the paradise edition (special version)', /Paradise Edition \(Special Version\)/, 24)
   await page.getByLabel('专辑名或歌手名').fill('In Rainbows Radiohead')
   const result = page.locator('.catalog-results .catalog-row').filter({ hasText: /^In RainbowsRadiohead/ }).first()
   await result.click()
@@ -92,7 +183,9 @@ try {
   await front.click()
   assert.equal(await score(first, 5).getAttribute('aria-pressed'), 'mixed')
   assert.equal(await page.getByLabel('听完日期').inputValue(), finishedOn)
-  await button('查看点评').click()
+  assert.equal(await back.locator('.album-review').innerText(), 'In Rainbows · Radiohead')
+  assert.equal(await back.locator('.song-review').innerText(), '15 Step')
+  await button('编辑点评').click()
   assert.equal(await review.inputValue(), 'In Rainbows · Radiohead')
   await button('完成').click()
   await button('点评 · 15 Step').click()
@@ -119,7 +212,7 @@ try {
   await page.getByLabel('GitHub 访问令牌').waitFor()
   await page.keyboard.press('Escape')
   assert.deepEqual(errors, [])
-  console.log('真实专辑浏览、拖动、翻转、搜索、手动录入、半星、点评、重新加载和三种排序通过。')
+  console.log('封面倾斜、居中、空白区域手势、详情弹窗、搜索、手动录入、半星、点评、重新加载和三种排序通过。')
 } finally {
   await browser.close()
 }

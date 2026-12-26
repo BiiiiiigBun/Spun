@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, Check, ChevronRight, Disc3, ExternalLink, PenLine, Search } from 'lucide-react'
 import { z } from 'zod'
 import { lookupAlbum, searchAlbums, type SearchResult } from './itunes'
@@ -30,7 +30,7 @@ function AlbumInfo({ album }: { album: SearchResult }) {
       : <Disc3 className="catalog-cover" />}
     <span className="catalog-info">
       <strong>{album.title}</strong>
-      <span>{[album.artist, album.releaseDate.slice(0, 4)].filter(Boolean).join(' · ')}</span>
+      <span>{[album.artist, album.releaseDate, album.trackCount && album.trackCount + ' 项'].filter(Boolean).join(' · ')}</span>
     </span>
   </>
 }
@@ -63,6 +63,8 @@ function Preview({ selected, onBack, onAdd, onEdit }: {
     {error && <p role="alert">{error}</p>}
     {!album && !error && <p role="status">正在读取曲目…</p>}
     {album && <>
+      {album.country !== selected.country &&
+        <p>已从 iTunes {regions[album.country as keyof typeof regions]}区读取同一版本的曲目。</p>}
       {selected.trackCount && selected.trackCount > album.tracks.length
         ? <p role="status">iTunes 标注 {selected.trackCount} 项，提供了 {album.tracks.length} 首歌曲。
           <button className="catalog-edit" onClick={() => onEdit(album)}>手动补充</button>
@@ -95,7 +97,7 @@ function SearchPanel({ albums, onAdd, onEdit }: Pick<Props, 'albums' | 'onAdd'> 
   const [error, setError] = useState('')
   const [composing, setComposing] = useState(false)
   const term = query.trim()
-  useEffect(() => {
+  useLayoutEffect(() => {
     setResults([])
     setError('')
     setLoading(Boolean(term))
@@ -106,7 +108,7 @@ function SearchPanel({ albums, onAdd, onEdit }: Pick<Props, 'albums' | 'onAdd'> 
         value => { if (!request.signal.aborted) setResults(value) },
         reason => { if (!request.signal.aborted) setError(requestMessage(reason)) },
       ).finally(() => { if (!request.signal.aborted) setLoading(false) })
-    }, 500)
+    }, 650)
     return () => {
       window.clearTimeout(timer)
       request.abort()
@@ -130,6 +132,8 @@ function SearchPanel({ albums, onAdd, onEdit }: Pick<Props, 'albums' | 'onAdd'> 
     </div>
     {error && <p role="alert">{error}</p>}
     {loading && <p role="status">正在搜索 iTunes…</p>}
+    {results.length > 0 && results[0].country !== country &&
+      <p>所选地区没有结果，正在显示 iTunes {regions[results[0].country as keyof typeof regions]}区的专辑。</p>}
     {!loading && term && !results.length && !error &&
       <p role="status">没有找到专辑，请尝试其他地区或手动填写。</p>}
     {results.length > 0 && <div className="catalog-results">

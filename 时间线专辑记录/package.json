@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:live": "node --experimental-strip-types --test tests/*.live.ts",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "test:touch": "node tests/touch.mjs"
   },
   "dependencies": {
     "fast-deep-equal": "^3.1.3",

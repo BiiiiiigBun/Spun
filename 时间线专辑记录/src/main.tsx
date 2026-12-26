@@ -123,9 +123,7 @@ function App() {
     </header>
     {library.ready
       ? <CoverFlow albums={albums} selected={selected} flipped={flipped}
-        sort={preview ? 'releaseDate' : sort} onSelect={select} onClose={() => setFlipped(false)}
-        back={<Reviews key={album.id} album={album} preview={!recorded} loading={loading && !recorded}
-          onAdd={() => recordSelection(0)} onClose={() => setFlipped(false)} />}
+        sort={preview ? 'releaseDate' : sort} onSelect={select}
         caption={<>
           <Stars name="专辑评分" value={recorded?.rating ?? pendingRating} onRate={recordSelection} />
           {preview && <button className="quick-add" disabled={loading} onClick={() => recorded
@@ -140,7 +138,9 @@ function App() {
           在 iTunes 查看 <ArrowUpRight size={15} />
         </a>} />
       : <div className="opening">正在读取专辑…</div>}
-    {problem && <div className="problem" role="alert">{problem}
+    <Reviews key={album.id} open={flipped} album={album} preview={!recorded} loading={loading && !recorded}
+      error={problem} onAdd={() => recordSelection(0)} onClose={() => select(active, false)} />
+    {problem && !flipped && <div className="problem" role="alert">{problem}
       <button className="icon" onClick={() => setProblem('')} aria-label="关闭提示"><X size={14} /></button>
     </div>}
     {add && <AddAlbum albums={library.albums} onClose={() => setAdd(false)} onAdd={value => record(value)} />}

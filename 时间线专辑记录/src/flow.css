@@ -1,8 +1,7 @@
 .flow {
   --size: min(47.5dvh, 39vw, 570px);
-  --back-width: min(94vw, max(460px, var(--size)));
-  --back-height: min(72dvh, max(520px, var(--size)));
   flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative;
+  touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none;
 }
 .display {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
@@ -19,7 +18,6 @@
 }
 .date::after { transform: scaleX(-1); }
 .stage {
-  user-select: none; -webkit-user-select: none; touch-action: pan-y pinch-zoom;
   position: relative; width: 100%; flex: 0 0 var(--size);
   cursor: grab; isolation: isolate;
 }
@@ -31,25 +29,20 @@
   position: absolute; top: 0; left: calc(50% - var(--size) / 2); height: var(--size); width: var(--size);
   will-change: transform; pointer-events: none;
 }
-.turn {
-  width: 100%; height: 100%; transform-style: preserve-3d;
-  transform: perspective(1450px) rotateY(0deg); transition: transform .48s cubic-bezier(.23,.72,.25,1);
-}
-.turn.turned { transform: perspective(1450px) rotateY(180deg); }
-.front, .reverse {
+.front {
   display: block; position: absolute; backface-visibility: hidden; -webkit-backface-visibility: hidden;
   border-radius: 3px; box-shadow: 0 9px 28px #0008, 0 1px 3px #000a;
-}
-.front {
-  inset: 0; width: 100%; height: 100%; transform: translateZ(1px); pointer-events: auto;
-  background: #191a1c; cursor: pointer; transition: opacity .35s;
+  inset: 0; width: 100%; height: 100%; pointer-events: auto;
+  background: #191a1c; cursor: pointer;
+  transform: perspective(1450px) rotateY(0deg);
+  transition: transform .22s ease-out .15s;
 }
 .front::after {
   position: absolute; content: ''; inset: 0; border-radius: inherit; background: rgb(0 0 0 / var(--shade));
   box-shadow: inset 0 0 0 1px #ffffff21, inset 2px 0 1px #ffffff12, inset 0 1px #ffffff1a;
 }
 .front:enabled:active { filter: none; }
-.moving .front, .moving .stage { cursor: grabbing; }
+.moving, .moving .front, .moving .stage { cursor: grabbing; }
 .art, .sleeve { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; pointer-events: none; }
 .sleeve {
   background: radial-gradient(circle at 45% 30%, #52606e, #26303a 48%, #101418);
@@ -64,16 +57,10 @@
   -webkit-mask-image: linear-gradient(black, #0005 13%, transparent 34%);
 }
 .reflection > * { transform: scaleY(-1); }
-.reverse {
-  width: var(--back-width); height: var(--back-height); top: 50%; left: 50%;
-  transform: translate(-50%, -50%) rotateY(180deg) translateZ(1px);
-  background: linear-gradient(#292a2d, #191a1c); border-radius: 14px; pointer-events: none;
-  box-shadow: 0 22px 85px #000c, inset 0 0 0 1px #ffffff30;
+.showing-back .current .front {
+  transform: perspective(1450px) rotateY(91deg);
+  transition: transform .16s ease-in;
 }
-.turned .reverse { pointer-events: auto; }
-.showing-back .front { pointer-events: none; }
-.showing-back .cover:not(.current) .front { opacity: .28; }
-.showing-back .stage { cursor: default; }
 .caption {
   position: relative; text-align: center; width: min(85vw, 680px);
   margin-top: clamp(30px, 5.45dvh, 70px); text-shadow: 0 1px 9px #000, 0 2px 24px #000;
@@ -107,7 +94,7 @@ footer {
   border: 1px solid #ffffff36; box-shadow: inset 0 1px #ffffff1f, 0 1px 4px #000;
 }
 .arrow svg { width: 19px; height: 19px; stroke-width: 2.5; }
-.transport input { appearance: none; flex: 1; height: 40px; min-width: 0; width: 100%; cursor: pointer; background: none; }
+.transport input { appearance: none; flex: 1; height: 40px; min-width: 0; width: 100%; cursor: pointer; background: none; touch-action: none; }
 .transport input::-webkit-slider-runnable-track {
   height: 8px; border-radius: 4px; background: #252628; box-shadow: 0 1px #ffffff2d, inset 0 2px 4px #0009;
 }
@@ -126,11 +113,11 @@ footer {
   .foot-link:hover, .quick-add:hover { color: white; }
 }
 @media (orientation: portrait) {
-  .flow { --size: min(57vw, 43dvh); --back-height: min(68dvh, 650px); }
+  .flow { --size: min(57vw, 43dvh); }
   .date { margin-bottom: 5dvh; }
 }
 @media (max-width: 720px) and (orientation: portrait) {
-  .flow { --size: min(66vw, 39dvh); --back-height: min(68dvh, 580px); }
+  .flow { --size: min(66vw, 39dvh); }
   .date { margin-bottom: 4dvh; }
   footer { grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 22px calc(8px + env(safe-area-inset-bottom)); }
   .foot-link { font-size: 12px; gap: 5px; }
@@ -138,7 +125,7 @@ footer {
   .caption { margin-top: 4dvh; }
 }
 @media (max-height: 760px) and (orientation: portrait) {
-  .flow { --size: min(61vw, 34dvh); --back-height: 64dvh; }
+  .flow { --size: min(61vw, 34dvh); }
   .date { margin-bottom: 2.3dvh; }
   .caption { margin-top: 3dvh; }
   .caption h1 { font-size: 20px; }
@@ -150,7 +137,7 @@ footer {
   .caption { margin-top: 4.6dvh; }
 }
 @media (max-height: 700px) and (orientation: landscape) {
-  .flow { --size: min(41dvh, 36vw); --back-height: 71dvh; }
+  .flow { --size: min(41dvh, 36vw); }
   .date { margin-bottom: 2.3dvh; }
   .caption { margin-top: 3dvh; }
   .caption h1 { font-size: 20px; }
@@ -161,7 +148,7 @@ footer {
   .flow { --size: min(58vw, 31dvh); }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .flow { --size: min(43dvh, 27vw); --back-height: 72dvh; }
+  .flow { --size: min(43dvh, 27vw); }
   .date { font-size: 11px; margin-bottom: 1.7dvh; }
   .caption { margin-top: 2.6dvh; width: 48vw; }
   .caption h1 { font-size: 16px; }

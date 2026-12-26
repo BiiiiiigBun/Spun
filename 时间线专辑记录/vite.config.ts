@@ -11,7 +11,7 @@ export default defineConfig({
       injectTo: 'head-prepend',
       attrs: {
         'http-equiv': 'Content-Security-Policy',
-        content: "default-src 'self'; script-src 'self'; connect-src 'self' https://api.github.com https://itunes.apple.com; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'",
+        content: "default-src 'self'; script-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'",
       },
     }],
   }],

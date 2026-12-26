@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Disc3 } from 'lucide-react'
 import { displayDate, type Album, type Sort } from './model'
 import './flow.css'
@@ -9,8 +9,6 @@ type Props = {
   sort: Sort
   flipped: boolean
   onSelect: (album: Album, flip: boolean) => void
-  onClose: () => void
-  back: ReactNode
   caption: ReactNode
   footLeft: ReactNode
   footRight: ReactNode
@@ -29,19 +27,26 @@ function coverStyle(delta: number) {
   const turn = Math.min(1, distance)
   const side = Math.sign(delta)
   const extra = Math.max(0, distance - 1)
-  const x = side * (turn * 0.776 + extra * 0.171)
-  const scale = 1 - turn * 0.191 - Math.min(0.12, extra * 0.023)
+  // 所有封面共用屏幕中心作为透视中心。旋转时外侧边缘靠近观众，内侧边缘向后移动。
+  const angle = turn * 60
+  const depth = Math.sin(angle * Math.PI / 180) / 2 + extra * 0.046
+  const spacing = 0.205
+  // 切换到一半时，两张封面的内侧边缘在屏幕中心相接。
+  const offset = 0.827 * turn + (0.827 - spacing) * turn ** 4 * (1 - turn)
+  const x = side * (offset + extra * spacing)
   return {
     zIndex: 1000 - Math.round(distance * 80),
-    transform: `translate3d(calc(var(--size) * ${x}), 0, 0) perspective(calc(var(--size) * 2.25)) rotateY(${side * turn * 56}deg) scale(${scale})`,
-    '--shade': Math.min(0.67, turn * 0.12 + extra * 0.085),
+    transform: `perspective(calc(var(--size) * 2.45)) translate3d(calc(var(--size) * ${x}), 0, calc(var(--size) * ${-depth})) rotateY(${-side * angle}deg)`,
+    '--shade': Math.min(0.64, turn * 0.11 + extra * 0.075),
   }
 }
 
-type Drag = { x: number; start: number; lastX: number; lastTime: number; velocity: number }
+type Drag = {
+  id: number; x: number; y: number; start: number; lastX: number; lastTime: number; velocity: number
+}
 
-export function CoverFlow({ albums, selected, sort, flipped, onSelect, onClose, back, caption, footLeft, footRight }: Props) {
-  const stage = useRef<HTMLDivElement>(null)
+export function CoverFlow({ albums, selected, sort, flipped, onSelect, caption, footLeft, footRight }: Props) {
+  const flow = useRef<HTMLElement>(null)
   const [position, setPosition] = useState(selected)
   const [moving, setMoving] = useState(false)
   const current = useRef(selected)
@@ -50,8 +55,6 @@ export function CoverFlow({ albums, selected, sort, flipped, onSelect, onClose, 
   const wheelEnd = useRef(0)
   const drag = useRef<Drag | null>(null)
   const suppressClick = useRef(false)
-  const onArrive = useRef(onSelect)
-  onArrive.current = onSelect
   const last = albums.length - 1
   const active = albums[selected]
   const clamp = (n: number) => Math.max(0, Math.min(last, n))
@@ -75,7 +78,7 @@ export function CoverFlow({ albums, selected, sort, flipped, onSelect, onClose, 
     return interrupt
   }, [selected, sort, last])
 
-  function settle(value: number, flip = false) {
+  function settle(value: number, released = false) {
     interrupt()
     const to = clamp(Math.round(value))
     const from = current.current
@@ -83,36 +86,45 @@ export function CoverFlow({ albums, selected, sort, flipped, onSelect, onClose, 
     const finish = () => {
       moveTo(to)
       setMoving(false)
-      onArrive.current(albums[to], flip)
+      onSelect(albums[to], false)
     }
     if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish()
     const start = performance.now()
-    const duration = Math.min(365, 195 + Math.abs(from - to) * 42)
+    const duration = released
+      ? 160 + Math.abs(from - to) * 54
+      : Math.min(610, 230 + Math.abs(from - to) * 78)
     setMoving(true)
     function tick(time: number) {
       const t = Math.max(0, (time - start) / duration)
       if (t >= 1) return finish()
-      moveTo(from + (to - from) * (1 - (1 - t) ** 3))
+      const progress = released ? 1 - (1 - t) ** 3 : t * t * (3 - 2 * t)
+      moveTo(from + (to - from) * progress)
       animation.current = requestAnimationFrame(tick)
     }
     animation.current = requestAnimationFrame(tick)
   }
 
-  function begin(event: PointerEvent<HTMLDivElement>) {
+  function begin(event: PointerEvent<HTMLElement>) {
     if (flipped || !event.isPrimary || event.button !== 0) return
+    if ((event.target as Element).closest('input, a, button:not(.front)')) return
     suppressClick.current = false
     drag.current = {
-      x: event.clientX, lastX: event.clientX, lastTime: event.timeStamp,
+      id: event.pointerId, x: event.clientX, y: event.clientY, lastX: event.clientX, lastTime: event.timeStamp,
       start: current.current, velocity: 0,
     }
   }
 
-  function slide(event: PointerEvent<HTMLDivElement>) {
+  function slide(event: PointerEvent<HTMLElement>) {
     const gesture = drag.current
-    if (!gesture || !event.isPrimary) return
+    if (!gesture || gesture.id !== event.pointerId) return
     const dx = gesture.x - event.clientX
-    if (!suppressClick.current && Math.abs(dx) < 6) return
     if (!suppressClick.current) {
+      if (Math.abs(dx) < 6) return
+      if (Math.abs(event.clientY - gesture.y) > Math.abs(dx)) {
+        drag.current = null
+        return
+      }
+      gesture.start = current.current
       event.currentTarget.setPointerCapture(event.pointerId)
       interrupt()
       suppressClick.current = true
@@ -120,77 +132,80 @@ export function CoverFlow({ albums, selected, sort, flipped, onSelect, onClose, 
     }
     const stride = Math.min(215, event.currentTarget.clientWidth * 0.4)
     const elapsed = Math.max(8, event.timeStamp - gesture.lastTime)
-    gesture.velocity = (gesture.lastX - event.clientX) / stride / elapsed
+    const velocity = (gesture.lastX - event.clientX) / stride / elapsed
+    gesture.velocity = elapsed > 75 ? velocity : gesture.velocity * 0.35 + velocity * 0.65
     gesture.lastX = event.clientX
     gesture.lastTime = event.timeStamp
     moveTo(gesture.start + dx / stride)
   }
 
-  function end(event: PointerEvent<HTMLDivElement>) {
+  function end(event: PointerEvent<HTMLElement>) {
     const gesture = drag.current
-    if (!gesture || !event.isPrimary) return
+    if (!gesture || gesture.id !== event.pointerId) return
     drag.current = null
     if (suppressClick.current) {
-      const speed = event.timeStamp - gesture.lastTime < 95 ? gesture.velocity : 0
-      settle(current.current + Math.max(-2, Math.min(2, speed * 125)))
+      const speed = event.type === 'pointerup' && event.timeStamp - gesture.lastTime < 95 ? gesture.velocity : 0
+      settle(current.current + Math.max(-2, Math.min(2, speed * 105)), true)
     }
   }
 
-  useEffect(() => {
-    const node = stage.current!
-    function wheel(event: WheelEvent) {
-      if (flipped || event.ctrlKey || !last) return
+  const wheel = useEffectEvent((event: WheelEvent) => {
+    if (flipped || event.ctrlKey || !last || drag.current || document.querySelector('dialog[open]')) return
+    const delta = Math.abs(event.deltaX) >= Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+    if (!delta) return
+    event.preventDefault()
+    interrupt()
+    setMoving(true)
+    const step = event.deltaMode ? delta / 4 : delta / 190
+    moveTo(current.current + step)
+    wheelEnd.current = window.setTimeout(() => settle(current.current, true), 100)
+  })
+  const keys = useEffectEvent((event: KeyboardEvent) => {
+    if (flipped || document.querySelector('dialog[open]') || event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.target instanceof HTMLInputElement) return
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault()
-      const delta = Math.abs(event.deltaX) >= Math.abs(event.deltaY) ? event.deltaX : event.deltaY
-      interrupt()
-      setMoving(true)
-      const step = event.deltaMode ? delta / 4 : delta / 190
-      moveTo(current.current + step)
-      wheelEnd.current = window.setTimeout(() => settle(current.current), 105)
+      settle(target.current + (event.key === 'ArrowLeft' ? -1 : 1))
     }
-    function keys(event: KeyboardEvent) {
-      if (document.querySelector('dialog[open]') || event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.key === 'Escape' && flipped) return onClose()
-      if (flipped || event.target instanceof HTMLInputElement) return
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        event.preventDefault()
-        settle(target.current + (event.key === 'ArrowLeft' ? -1 : 1))
-      }
-    }
+  })
+
+  useEffect(() => {
+    const node = flow.current!
     node.addEventListener('wheel', wheel, { passive: false })
     window.addEventListener('keydown', keys)
     return () => {
       node.removeEventListener('wheel', wheel)
       window.removeEventListener('keydown', keys)
     }
-  })
+  }, [])
 
   const focus = clamp(Math.round(position))
   const startIndex = Math.max(0, focus - 10)
-  return <main className={'flow' + (flipped ? ' showing-back' : '') + (moving ? ' moving' : '')}>
+  return <main ref={flow} className={'flow' + (flipped ? ' showing-back' : '') + (moving ? ' moving' : '')}
+    onPointerDown={begin} onPointerMove={slide} onPointerUp={end} onPointerCancel={end}
+    onLostPointerCapture={event => {
+      if (event.target === event.currentTarget) end(event)
+    }} onPointerLeave={event => {
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) end(event)
+    }}>
     <div className="display">
       <div className="date">{displayDate(albums[focus], sort)}</div>
-      <div className="stage" ref={stage} onPointerDown={begin} onPointerMove={slide}
-        onPointerUp={end} onPointerCancel={end} onPointerLeave={event => {
-          if (!event.currentTarget.hasPointerCapture(event.pointerId)) end(event)
-        }}>
+      <div className="stage">
         {albums.slice(startIndex, focus + 11).map((album, offset) => {
           const index = startIndex + offset
           const center = index === selected
           return <div key={album.id} className={'cover' + (center ? ' current' : '')}
             style={coverStyle(index - position)}>
-            <div className={'turn' + (center && flipped ? ' turned' : '')}>
-              <button className="front" aria-label={'查看曲目 · ' + album.title}
-                tabIndex={center && !flipped ? 0 : -1} aria-hidden={flipped}
-                onClick={event => {
-                  if (flipped || (suppressClick.current && event.detail)) return
-                  settle(index, true)
-                }}>
-                <Artwork album={album} />
-                <span className="reflection" aria-hidden="true"><Artwork album={album} /></span>
-              </button>
-              {center && <div className="reverse" inert={!flipped}>{back}</div>}
-            </div>
+            <button className="front" aria-label={(center ? '查看专辑详情 · ' : '移到中央 · ') + album.title}
+              tabIndex={center ? 0 : -1} aria-haspopup={center ? 'dialog' : undefined}
+              onClick={event => {
+                if (flipped || (suppressClick.current && event.detail)) return
+                if (center && !moving) onSelect(album, true)
+                else settle(index)
+              }}>
+              <Artwork album={album} />
+              <span className="reflection" aria-hidden="true"><Artwork album={album} /></span>
+            </button>
           </div>
         })}
       </div>

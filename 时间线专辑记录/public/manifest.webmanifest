@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Spun",
+  "short_name": "Spun",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08090a",
+  "theme_color": "#08090a",
+  "icons": [
+    { "src": "./spun-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./spun-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

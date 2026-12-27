@@ -123,8 +123,9 @@ export async function searchAlbums(term: string, country = 'US', signal?: AbortS
 
 async function searchRegion(query: string, country: string, signal?: AbortSignal) {
   const phrase = words(query)
+  // iPhone 上 media=music 会让 iTunes 重定向到音乐 App，使用 entity 指定专辑和歌曲。
   const results = await request('search', {
-    term: query, media: 'music', entity: 'album,song', country, limit: '200',
+    term: query, entity: 'album,song', country, limit: '200',
   }, signal)
   const albums = new Map<number, SearchResult>()
   const references = new Map<number, number>()

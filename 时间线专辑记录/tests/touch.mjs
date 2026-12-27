@@ -4,6 +4,34 @@ import { chromium, devices, webkit } from 'playwright'
 const url = process.env.SPUN_URL || 'http://127.0.0.1:4173/'
 const browser = process.env.WEBKIT ? await webkit.launch() : await chromium.launch({ channel: 'chrome' })
 
+async function verifyHomeScreen(page) {
+  const info = await page.evaluate(async () => {
+    const manifestUrl = document.querySelector('link[rel="manifest"]').href
+    const response = await fetch(manifestUrl)
+    if (!response.ok) throw new Error('无法读取网页应用清单')
+    const manifest = await response.json()
+    const touchIcons = [...document.querySelectorAll('link[rel="apple-touch-icon"]')]
+      .map(link => ({ src: link.href, sizes: link.sizes.value }))
+    const sizes = await Promise.all([...touchIcons, ...manifest.icons].map(async icon => {
+      const image = new Image()
+      image.src = new URL(icon.src, manifestUrl).href
+      await image.decode()
+      const size = image.naturalWidth + 'x' + image.naturalHeight
+      if (size !== icon.sizes) throw new Error(image.src + ' 图标尺寸不符')
+      return size
+    }))
+    return {
+      title: document.querySelector('meta[name="apple-mobile-web-app-title"]').content,
+      start: new URL(manifest.start_url, manifestUrl).href,
+      display: manifest.display, sizes,
+    }
+  })
+  assert.equal(info.title, 'Spun')
+  assert.equal(info.start, new URL('./', page.url()).href)
+  assert.equal(info.display, 'standalone')
+  assert.deepEqual(info.sizes.sort(), ['152x152', '167x167', '180x180', '192x192', '512x512'])
+}
+
 try {
   for (const device of ['iPhone 13', 'iPad (gen 7)']) {
     const page = await browser.newPage(devices[device])
@@ -14,6 +42,7 @@ try {
     page.setDefaultTimeout(15000)
     await page.goto(url, { waitUntil: 'domcontentloaded' })
     await front.waitFor()
+    await verifyHomeScreen(page)
     const { width, height } = page.viewportSize()
     const coords = await page.evaluate(() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect()
@@ -71,8 +100,23 @@ try {
     assert.equal(await detail.locator('.album-review').innerText(), 'In Rainbows\nRadiohead')
     await page.touchscreen.tap(width / 2, 12)
     await toAlbum('In Rainbows')
+    await page.getByRole('button', { name: '记录新专辑' }).tap()
+    await page.getByLabel('专辑名或歌手名').fill('Lady Gaga MAYHEM')
+    const match = page.locator('.catalog-results .catalog-row')
+      .filter({ hasText: /^MAYHEMLady Gaga · 2025-03-07/ }).first()
+    const alert = page.locator('.catalog [role="alert"]')
+    await match.or(alert).waitFor()
+    assert.deepEqual(await alert.allTextContents(), [])
+    await match.tap()
+    const tracks = page.locator('.catalog-tracks li')
+    await tracks.first().or(alert).waitFor()
+    assert.deepEqual(await alert.allTextContents(), [])
+    assert.equal(await tracks.count(), 14)
+    assert.match(await tracks.first().innerText(), /Disease/)
+    await page.getByRole('button', { name: '添加专辑' }).tap()
+    await toAlbum('MAYHEM')
     assert.deepEqual(errors, [])
-    console.log(device, browser.browserType().name(), '触控检查通过')
+    console.log(device, browser.browserType().name(), '主屏幕图标、触控、搜索与添加专辑检查通过')
     await page.close()
   }
 } finally {

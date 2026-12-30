@@ -4,6 +4,7 @@ import { ArrowUpRight, Globe, ListMusic, Plus, X } from 'lucide-react'
 import './style.css'
 import { Account } from './Account'
 import { AddAlbum } from './AddAlbum'
+import { AlbumList } from './AlbumList'
 import { CoverFlow } from './CoverFlow'
 import { discovery } from './discovery'
 import { lookupAlbum } from './itunes'
@@ -13,6 +14,7 @@ import { LocalizedError, textByLanguage, type Language } from './messages'
 import { Modal } from './Modal'
 import { sortAlbums, type Album, type Sort } from './model'
 import { Reviews, Stars } from './Reviews'
+import type { ReviewMatch } from './search'
 
 const center = discovery[Math.floor(discovery.length / 2)]
 const catalog = new Map<string, Promise<Album>>()
@@ -50,7 +52,7 @@ function App({ initial }: { initial: Language }) {
   const [flipped, setFlipped] = useState(false)
   const [add, setAdd] = useState(false)
   const [list, setList] = useState(false)
-  const [query, setQuery] = useState('')
+  const [match, setMatch] = useState<ReviewMatch>()
   const [details, setDetails] = useState<Album>()
   const [loading, setLoading] = useState(false)
   const [problem, setProblem] = useState<LocalizedError>()
@@ -59,7 +61,6 @@ function App({ initial }: { initial: Language }) {
   const recording = useRef(false)
   const preview = browsing || !library.albums.length
   const listTitle = preview ? t('iTunes 精选', 'iTunes picks') : t('我的专辑', 'My albums')
-  const findAlbum = t('查找专辑或歌手', 'Find an album or artist')
   const albums = useMemo(() => preview ? discovery : sortAlbums(library.albums, sort),
     [preview, library.albums, sort])
   const index = albums.findIndex(album => album.id === selectedId)
@@ -67,8 +68,6 @@ function App({ initial }: { initial: Language }) {
   const active = albums[selected]
   const recorded = library.albums.find(a => a.id === active.id)
   const album = recorded ?? (details?.id === active.id ? details : active)
-  const matches = albums.filter(a => [a.title, a.artist].some(
-    value => value.toLowerCase().includes(query.trim().toLowerCase())))
 
   useEffect(() => {
     if (!flipped || recorded || !preview) {
@@ -88,12 +87,12 @@ function App({ initial }: { initial: Language }) {
     return () => { ignore = true }
   }, [flipped, active, recorded, preview])
 
-  function select(album: Album, flip: boolean) {
+  function select(album: Album, flip: boolean, note?: ReviewMatch) {
     setSelectedId(album.id)
     setFlipped(flip)
     setProblem(undefined)
     setList(false)
-    setQuery('')
+    setMatch(note)
   }
 
   function record(value: Album, keepOpen = false) {
@@ -172,30 +171,20 @@ function App({ initial }: { initial: Language }) {
           {t('在 iTunes 查看', 'View on iTunes')} <ArrowUpRight size={15} />
         </a>} />
       : <div className="opening">{t('正在读取专辑…', 'Loading albums…')}</div>}
-    <Reviews key={album.id} open={flipped} album={album} preview={!recorded} loading={loading && !recorded}
+    <Reviews key={album.id} open={flipped} album={album} match={match} preview={!recorded} loading={loading && !recorded}
       error={problem?.translate(t) ?? ''} onAdd={() => recordSelection(0)} onClose={() => select(active, false)} />
     {problem && !flipped && <div className="problem" role="alert">{problem.translate(t)}
       <button className="icon" onClick={() => setProblem(undefined)} aria-label={t('关闭提示', 'Dismiss message')}><X size={14} /></button>
     </div>}
     {add && <AddAlbum albums={library.albums} onClose={() => setAdd(false)} onAdd={value => record(value)} />}
     {list && <Modal title={listTitle} onClose={() => setList(false)}>
-      <div className="jump">
-        {preview && <p>{t('这里展示的是 iTunes 专辑。点击星星评分或选择「记录这张专辑」即可加入我的专辑。',
-          'Rate an album or select “Log this album” to add it to My albums.')}</p>}
-        {library.albums.length > 0 && <button className="switch" onClick={() => {
+      <AlbumList key={listTitle} albums={albums} preview={preview}
+        onSelect={(album, note) => select(album, !!note, note)}
+        onSwitch={library.albums.length ? () => {
           setBrowsing(!preview)
           setSelectedId('')
-          setQuery('')
           setList(false)
-        }}>{preview ? t('返回我的专辑', 'Back to My albums') : t('浏览 iTunes 精选', 'Browse iTunes picks')}</button>}
-        <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-          placeholder={findAlbum} aria-label={findAlbum} />
-        {matches.map(a => <button className="jump-item" key={a.id} onClick={() => select(a, false)}>
-          {a.artwork && <img src={a.artwork} loading="lazy" alt="" />}
-          <span>{a.title}<small>{a.artist}</small></span>
-        </button>)}
-        {!matches.length && <p>{t('没有符合条件的专辑。', 'No matching albums.')}</p>}
-      </div>
+        } : undefined} />
     </Modal>}
   </LanguageContext>
 }

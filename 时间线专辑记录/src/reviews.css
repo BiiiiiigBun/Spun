@@ -41,20 +41,23 @@
   display: flex; align-items: center; justify-content: center; gap: 12px;
   min-width: 0; overflow-wrap: anywhere; max-height: 16dvh; overflow-y: auto;
 }
-.album-identity img { width: 48px; height: 48px; border-radius: 4px; box-shadow: 0 2px 5px #0006; }
+.album-identity img { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; box-shadow: 0 2px 5px #0006; }
 .album-identity strong { display: block; line-height: 1.25; font-size: 16px; }
 .album-identity small { color: var(--muted); font-size: 13px; display: block; margin-top: 3px; }
 .return, .store, .overview, .overview > button, .finished, .finished button, .record, .editor > div {
   display: flex; align-items: center; gap: 6px;
 }
-.return, .store, .record { color: var(--accent); }
-.store { justify-self: end; font-size: 13px; gap: 4px; }
+.return, .album-links, .record { color: var(--accent); }
+.album-links { display: grid; justify-items: end; font-size: 13px; }
+.album-links > * { min-height: 26px; }
+.album-links > :only-child { min-height: 42px; }
+.store { gap: 4px; }
 .return { gap: 0; height: 44px; }
 .overview, .record { justify-content: space-between; padding: 0 16px; min-height: 52px; border-bottom: 1px solid var(--line); }
 .record { justify-content: center; }
 .overview > button { color: #d2e6fa; min-height: 40px; }
 .overview .stars { --slot: 29px; --star: 20px; }
-.songs { flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: #0002; }
+.songs { position: relative; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: #0002; }
 .songs > p { padding: 24px; text-align: center; color: var(--muted); }
 .songs > [role=alert] { color: #ffada4; }
 .review-section { padding: 18px 21px; background: #ffffff05; border-bottom: 1px solid var(--line); }

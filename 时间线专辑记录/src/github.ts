@@ -60,9 +60,10 @@ async function request(token: string, resource: string, accept: string, body?: s
     `GitHub sync failed (HTTP ${response.status}). Try again later.`)
 }
 
-export async function loadLibrary(token: string): Promise<Snapshot> {
+export async function loadLibrary(token: string, snapshot?: Snapshot): Promise<Snapshot> {
   const response = await request(token, path + '?ref=main', 'application/vnd.github.object+json')
   const file = fileSchema.parse(await response.json())
+  if (snapshot?.sha === file.sha) return snapshot
   // 超过 1 MB 时，GitHub 只返回文件信息。按同一个 SHA 读取正文，确保版本一致。
   const value = file.encoding === 'base64'
     ? JSON.parse(Base64.decode(file.content))

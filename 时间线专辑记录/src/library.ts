@@ -1,14 +1,16 @@
-import { get, set, del } from 'idb-keyval'
 import equal from 'fast-deep-equal'
 import { loadLibrary, saveLibrary, mergeAlbums, MergeConflict, type Snapshot } from './github'
 import { LocalizedError } from './messages'
 import { albumSchema, type Album } from './model'
+import { cacheCovers, clearCovers, type CoverStatus } from './offline'
+import { clearLocal, loadLocal, saveLocal } from './storage'
 
-type Changes = { base: Snapshot; albums: Album[] }
 type Edit = { id: string; previous?: Album; value?: Album }
 type State = {
   albums: Album[]
   ready: boolean
+  online: boolean
+  coverStatus: CoverStatus
   connected: boolean
   busy: boolean
   pending: boolean
@@ -16,17 +18,17 @@ type State = {
   conflict: boolean
 }
 
-const key = 'spun:pending'
 const authKey = 'spun:github'
 const draftPrefix = 'spun:edit:'
 const empty: Snapshot = { albums: [], sha: '' }
 let base = empty
 let state: State = {
-  albums: [], ready: false, connected: false, busy: false,
-  pending: false, error: null, conflict: false,
+  albums: [], ready: false, online: navigator.onLine, connected: false, busy: false,
+  pending: false, error: null, conflict: false, coverStatus: null,
 }
 let token = ''
 let timer: number
+let reconnected = false
 const listeners = new Set<() => void>()
 
 export function subscribe(listener: () => void) {
@@ -38,6 +40,11 @@ export const getState = () => state
 function update(patch: Partial<State>) {
   state = { ...state, ...patch }
   listeners.forEach(listener => listener())
+  if (state.ready && patch.albums) cacheCovers(state.albums, showCoverStatus)
+}
+
+function showCoverStatus(coverStatus: CoverStatus) {
+  update({ coverStatus })
 }
 
 function report(reason: unknown) {
@@ -48,10 +55,8 @@ function report(reason: unknown) {
   })
 }
 
-// 仅保存等待上传的改动，已同步的专辑在下次访问时从私有仓库读取。
 function persist() {
-  if (state.pending) return set(key, { base, albums: state.albums })
-  return del(key)
+  return saveLocal(base, state.pending ? state.albums : undefined)
 }
 
 function schedule(delay = 700) {
@@ -89,16 +94,18 @@ export function removeAlbum(id: string) {
 }
 
 export async function sync(resolution?: 'local' | 'remote') {
-  if (state.busy || !token || (state.conflict && !resolution)) return
+  if (state.busy || !state.online || !token || (state.conflict && !resolution)) return
   clearTimeout(timer)
   update({ busy: true, error: null, conflict: false })
   try {
     if (!base.sha || !state.pending || resolution) {
-      const remote = await loadLibrary(token)
-      const albums = mergeAlbums(base.albums, state.albums, remote.albums, resolution)
-      base = remote
-      update({ connected: true, albums, pending: !equal(albums, base.albums) })
-      await persist()
+      const remote = await loadLibrary(token, base)
+      if (remote !== base) {
+        const albums = mergeAlbums(base.albums, state.albums, remote.albums, resolution)
+        base = remote
+        update({ connected: true, albums, pending: !equal(albums, base.albums) })
+        await persist()
+      }
     }
     if (state.pending) {
       const submitted = state.albums
@@ -113,13 +120,15 @@ export async function sync(resolution?: 'local' | 'remote') {
   } catch (error) {
     report(error)
   } finally {
-    update({ busy: false, ready: true })
-    if (state.pending && !state.error) schedule()
+    update({ busy: false })
+    if (reconnected && state.online) schedule(0)
+    else if (state.pending && !state.error) schedule()
+    reconnected = false
   }
 }
 
 export async function connect(value: string, remember: boolean) {
-  if (state.busy) return
+  if (state.busy || !state.online) return
   token = value.trim()
   base = { ...base, sha: '' }
   update({ connected: false, conflict: false })
@@ -132,36 +141,46 @@ export async function connect(value: string, remember: boolean) {
   }
 }
 
-export function disconnect() {
+export async function disconnect() {
   if (state.busy || state.pending) return
+  clearTimeout(timer)
   token = ''
   base = empty
   sessionStorage.removeItem(authKey)
   localStorage.removeItem(authKey)
+  const cleared = Promise.all([clearLocal(), clearCovers()])
   update({ connected: false, albums: [], error: null, conflict: false })
+  await cleared
 }
 
 export async function openLibrary() {
-  const changes = await get<Changes>(key)
-  if (changes) {
-    base = changes.base
-    update({ albums: changes.albums, pending: true })
+  const saved = await loadLocal()
+  if (saved) {
+    base = saved.base
+    update({ albums: saved.albums ?? base.albums, pending: saved.albums !== undefined })
   }
   for (const draft of Object.keys(localStorage).filter(name => name.startsWith(draftPrefix))) {
     const data = localStorage.getItem(draft)
     if (!data) continue
     const { id, previous, value }: Edit = JSON.parse(data)
     if (value) albumSchema.parse(value)
-    if (!changes && previous) base = { ...base, albums: replaceAlbum(base.albums, id, previous) }
+    if (!saved && previous) base = { ...base, albums: replaceAlbum(base.albums, id, previous) }
     update({ pending: true, albums: replaceAlbum(state.albums, id, value) })
     await persist()
     if (localStorage.getItem(draft) === data) localStorage.removeItem(draft)
   }
   token = sessionStorage.getItem(authKey) || localStorage.getItem(authKey) || ''
-  if (token) await sync()
-  update({ ready: true })
-  window.addEventListener('online', () => sync())
+  update({ ready: true, connected: !!token, online: navigator.onLine })
+  cacheCovers(state.albums, showCoverStatus, true)
+  window.addEventListener('offline', () => update({ online: false }))
+  window.addEventListener('online', () => {
+    update({ online: true })
+    cacheCovers(state.albums, showCoverStatus, true)
+    if (state.busy) reconnected = true
+    else void sync()
+  })
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden || state.pending) void sync()
   })
+  if (token) void sync()
 }

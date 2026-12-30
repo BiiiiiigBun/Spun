@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react'
 import { ArrowLeft, Check, ChevronRight, Disc3, ExternalLink, PenLine, Search } from 'lucide-react'
 import { z } from 'zod'
+import { CoverInput } from './CoverInput'
 import { lookupAlbum, searchAlbums, type SearchResult } from './itunes'
 import { useText } from './language'
 import { LocalizedError, type Translate } from './messages'
@@ -204,24 +205,21 @@ function ManualPanel({ albums, onAdd, source }: Pick<Props, 'albums' | 'onAdd'> 
     required: t('请填写专辑名和歌手名。', 'Enter the album title and artist.'),
     date: t('请填写四位年份或完整的发行日期，例如 2001-09-14。',
       'Enter a four-digit year or a full release date, such as 2001-09-14.'),
-    artwork: t('封面网址需要使用 HTTPS。', 'The cover URL must use HTTPS.'),
     duplicate: t('这张专辑已经记录。', 'This album is already in your collection.'),
   }
+  const [artwork, setArtwork] = useState<string | undefined>(source?.artwork ?? '')
   const [error, setError] = useState<keyof typeof messages>()
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (artwork === undefined) return
     const form = new FormData(event.currentTarget)
     const read = (name: string) => String(form.get(name) ?? '').trim()
     const title = read('title')
     const artist = read('artist')
     const releaseDate = read('releaseDate')
-    const artwork = read('artwork')
     if (!title || !artist) return setError('required')
     if (!albumSchema.shape.releaseDate.safeParse(releaseDate).success) {
       return setError('date')
-    }
-    if (!albumSchema.shape.artwork.safeParse(artwork).success) {
-      return setError('artwork')
     }
     const tracks = trackList(read('tracks'), artist, source)
     if (albums.some(album => album.id === source?.id || (album.artist === artist && album.title === title &&
@@ -243,11 +241,11 @@ function ManualPanel({ albums, onAdd, source }: Pick<Props, 'albums' | 'onAdd'> 
     <label>{t('歌手名', 'Artist')}<input required name="artist" autoComplete="off" defaultValue={source?.artist} /></label>
     <label>{t('发行日期', 'Release date')}<input name="releaseDate" defaultValue={source?.releaseDate}
       placeholder={t('年份或 YYYY-MM-DD', 'Year or YYYY-MM-DD')} /></label>
-    <label>{t('封面网址', 'Cover URL')}<input name="artwork" type="url" placeholder="https://" defaultValue={source?.artwork} /></label>
+    <CoverInput initial={source?.artwork ?? ''} onChange={setArtwork} />
     <label>{t('曲目列表', 'Track list')}<textarea name="tracks" rows={5} defaultValue={tracks}
       placeholder={t('每行填写一首曲名，多张碟之间留出空行', 'One track per line. Leave a blank line between discs.')} /></label>
     {error && <p role="alert">{messages[error]}</p>}
-    <button type="submit" className="primary">{t('添加专辑', 'Add album')}</button>
+    <button type="submit" className="primary" disabled={artwork === undefined}>{t('添加专辑', 'Add album')}</button>
   </form>
 }
 

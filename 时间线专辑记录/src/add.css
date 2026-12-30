@@ -140,7 +140,7 @@
 
 .catalog p[role="alert"] { color: #ffada4; }
 .catalog-form { display: grid; gap: 13px; }
-.catalog-form label {
+.catalog-form label, .cover-input label {
   display: grid;
   gap: 6px;
   min-width: 0;
@@ -151,6 +151,19 @@
 .catalog-form :is(input, textarea) { width: 100%; min-width: 0; color: white; }
 .catalog-form p { margin: 0; }
 .catalog .primary { min-height: 42px; }
+
+.cover-input { display: grid; gap: 5px; min-width: 0; font-size: 14px; }
+.cover-input input[type=url] { min-width: 0; width: 100%; font-size: 16px; color: white; }
+.cover-input [role=alert] { color: #ffada4; }
+.cover-source, .cover-actions, .cover-actions button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.cover-source img { width: 74px; height: 74px; object-fit: cover; border-radius: 5px; }
+.cover-actions { flex-wrap: wrap; row-gap: 0; }
+.cover-actions button { min-height: 36px; gap: 5px; color: var(--accent); }
+.cover-actions button + button { color: var(--muted); }
 
 @media (hover: hover) {
   button.catalog-row:enabled:hover { background-color: rgb(255 255 255 / 6%); }

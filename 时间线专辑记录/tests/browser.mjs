@@ -146,7 +146,54 @@ async function checkControls() {
   assert.deepEqual(failures, [], JSON.stringify({ viewport: page.viewportSize(), failures }))
 }
 
-async function verifyLanguageSwitch() {
+async function verifyLibrarySearch(finishedOn, language) {
+  const english = language === 'en'
+  const list = page.getByRole('dialog', { name: english ? 'My albums' : '我的专辑' })
+  const query = list.getByRole('searchbox')
+  const status = list.getByRole('combobox', { name: english ? 'Listening status' : '听完状态' })
+  const rating = list.getByRole('combobox', { name: english ? 'Album rating' : '专辑评分' })
+  const year = list.getByRole('combobox', { name: english ? 'Year finished' : '听完年份' })
+  const entries = list.locator('.jump-item')
+  await page.getByRole('button', { name: english ? /^My albums/ : /^我的专辑/ }).click()
+  await year.selectOption(finishedOn.slice(0, 4))
+  assert.match(await entries.innerText(), /In Rainbows/)
+  await status.selectOption('unfinished')
+  assert.equal(await year.isDisabled(), true)
+  assert.equal(await year.inputValue(), '')
+  await rating.selectOption('0')
+  assert.match(await entries.innerText(), /Miles Davis/)
+  await status.selectOption('finished')
+  assert.equal(await entries.count(), 0)
+  await rating.selectOption('4.5')
+  assert.equal(await entries.count(), 0)
+  await rating.selectOption('3.5')
+  await year.selectOption(finishedOn.slice(0, 4))
+  await query.fill('radiohead')
+  assert.match(await entries.innerText(), /In Rainbows/)
+  await button(english ? 'Clear all' : '清除条件').click()
+  for (const field of [query, status, rating, year]) assert.equal(await field.inputValue(), '')
+  assert.equal(await entries.count(), 2)
+
+  const phrase = english ? '结尾的钢琴' : 'Rainbows · Radiohead'
+  await query.fill(phrase.toLowerCase())
+  assert.match(await entries.innerText(), /In Rainbows/)
+  const excerpt = list.locator('.jump-note')
+  assert.equal(await excerpt.locator('mark').innerText(), phrase)
+  await checkControls()
+  await excerpt.click()
+  const match = back.locator(english ? '.song-review mark' : '.album-review mark')
+  assert.equal(await match.innerText(), phrase)
+  await back.locator('.return').hover()
+  assert.ok(await match.evaluate(node => {
+    const area = node.closest('.songs').getBoundingClientRect()
+    const text = node.getBoundingClientRect()
+    return text.top >= area.top && text.bottom <= area.bottom
+  }))
+  await button(english ? 'Back to cover' : '返回封面').click()
+  await expectFocus('In Rainbows')
+}
+
+async function verifyLanguageSwitch(finishedOn) {
   const date = page.locator('.date')
   const albumTitle = await title.innerText()
   await button('English').click()
@@ -192,7 +239,11 @@ async function verifyLanguageSwitch() {
   await button('Done').click()
   await button('Remove album').click()
   await button('Cancel').click()
+  await back.locator('.song .note').last().click()
+  await page.getByLabel('Review or note').fill('最喜欢结尾的钢琴。')
+  await button('Done').click()
   await button('Back to cover').click()
+  await verifyLibrarySearch(finishedOn, 'en')
   await button('中文').click()
   assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN')
   assert.equal(await title.innerText(), albumTitle)
@@ -297,7 +348,8 @@ try {
   await button('本机待同步').click()
   await page.getByLabel('GitHub 访问令牌').waitFor()
   await page.keyboard.press('Escape')
-  await verifyLanguageSwitch()
+  await verifyLibrarySearch(finishedOn, 'zh')
+  await verifyLanguageSwitch(finishedOn)
   assert.deepEqual(errors, [])
   console.log('封面倾斜、居中、空白区域手势、详情弹窗、搜索、手动录入、半星、点评、重新加载和三种排序通过。')
 } finally {

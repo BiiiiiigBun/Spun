@@ -16,11 +16,17 @@ type Props = {
 }
 
 function Artwork({ album }: { album: Album }) {
-  const [failed, setFailed] = useState(false)
-  if (!album.artwork || failed) {
+  const [failed, setFailed] = useState('')
+  useEffect(() => {
+    if (!failed) return
+    const retry = () => setFailed('')
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [failed])
+  if (!album.artwork || failed === album.artwork) {
     return <div className="sleeve"><Disc3 strokeWidth={0.8} /><b>{album.title}</b><span>{album.artist}</span></div>
   }
-  return <img className="art" alt="" draggable="false" src={album.artwork} onError={() => setFailed(true)} />
+  return <img className="art" alt="" draggable="false" src={album.artwork} onError={() => setFailed(album.artwork)} />
 }
 
 function coverStyle(delta: number) {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { artworkSchema } from './artwork.ts'
 import { textByLanguage, type Language } from './messages.ts'
 
 const rating = z.number().min(0).max(5).multipleOf(0.5)
@@ -18,7 +19,7 @@ export const albumSchema = z.strictObject({
   id: z.string().min(1),
   title: z.string().min(1),
   artist: z.string().min(1),
-  artwork: z.union([z.url({ protocol: /^https$/ }), z.literal('')]),
+  artwork: artworkSchema,
   releaseDate: z.union([date, z.string().regex(/^\d{4}$/)]),
   addedAt: z.iso.datetime(),
   finishedOn: date,

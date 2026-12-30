@@ -1,6 +1,7 @@
 import { get, set, del } from 'idb-keyval'
 import equal from 'fast-deep-equal'
 import { loadLibrary, saveLibrary, mergeAlbums, MergeConflict, type Snapshot } from './github'
+import { LocalizedError } from './messages'
 import { albumSchema, type Album } from './model'
 
 type Changes = { base: Snapshot; albums: Album[] }
@@ -11,7 +12,7 @@ type State = {
   connected: boolean
   busy: boolean
   pending: boolean
-  error: string
+  error: LocalizedError | null
   conflict: boolean
 }
 
@@ -22,7 +23,7 @@ const empty: Snapshot = { albums: [], sha: '' }
 let base = empty
 let state: State = {
   albums: [], ready: false, connected: false, busy: false,
-  pending: false, error: '', conflict: false,
+  pending: false, error: null, conflict: false,
 }
 let token = ''
 let timer: number
@@ -41,7 +42,8 @@ function update(patch: Partial<State>) {
 
 function report(reason: unknown) {
   update({
-    error: reason instanceof Error ? reason.message : '读取或保存专辑时发生错误。',
+    error: reason instanceof LocalizedError ? reason
+      : new LocalizedError('读取或保存专辑时发生错误。', 'Spun could not read or save your albums.'),
     conflict: reason instanceof MergeConflict,
   })
 }
@@ -89,7 +91,7 @@ export function removeAlbum(id: string) {
 export async function sync(resolution?: 'local' | 'remote') {
   if (state.busy || !token || (state.conflict && !resolution)) return
   clearTimeout(timer)
-  update({ busy: true, error: '', conflict: false })
+  update({ busy: true, error: null, conflict: false })
   try {
     if (!base.sha || !state.pending || resolution) {
       const remote = await loadLibrary(token)
@@ -136,7 +138,7 @@ export function disconnect() {
   base = empty
   sessionStorage.removeItem(authKey)
   localStorage.removeItem(authKey)
-  update({ connected: false, albums: [], error: '', conflict: false })
+  update({ connected: false, albums: [], error: null, conflict: false })
 }
 
 export async function openLibrary() {

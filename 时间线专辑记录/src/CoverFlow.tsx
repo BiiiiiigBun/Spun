@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Disc3 } from 'lucide-react'
+import { LanguageContext, useText } from './language'
 import { displayDate, type Album, type Sort } from './model'
 import './flow.css'
 
@@ -46,6 +47,8 @@ type Drag = {
 }
 
 export function CoverFlow({ albums, selected, sort, flipped, onSelect, caption, footLeft, footRight }: Props) {
+  const language = useContext(LanguageContext)
+  const t = useText()
   const flow = useRef<HTMLElement>(null)
   const [position, setPosition] = useState(selected)
   const [moving, setMoving] = useState(false)
@@ -189,14 +192,15 @@ export function CoverFlow({ albums, selected, sort, flipped, onSelect, caption, 
       if (!event.currentTarget.hasPointerCapture(event.pointerId)) end(event)
     }}>
     <div className="display">
-      <div className="date">{displayDate(albums[focus], sort)}</div>
+      <div className="date">{displayDate(albums[focus], sort, language)}</div>
       <div className="stage">
         {albums.slice(startIndex, focus + 11).map((album, offset) => {
           const index = startIndex + offset
           const center = index === selected
           return <div key={album.id} className={'cover' + (center ? ' current' : '')}
             style={coverStyle(index - position)}>
-            <button className="front" aria-label={(center ? '查看专辑详情 · ' : '移到中央 · ') + album.title}
+            <button className="front" aria-label={(center
+              ? t('查看专辑详情 · ', 'View album details · ') : t('移到中央 · ', 'Center album · ')) + album.title}
               tabIndex={center ? 0 : -1} aria-haspopup={center ? 'dialog' : undefined}
               onClick={event => {
                 if (flipped || (suppressClick.current && event.detail)) return
@@ -217,10 +221,10 @@ export function CoverFlow({ albums, selected, sort, flipped, onSelect, caption, 
     </div>
     <footer inert={flipped}>
       <div className="foot-side">{footLeft}</div>
-      <nav className="transport" aria-label="浏览专辑">
-        <button className="arrow" aria-label="上一张" disabled={position <= 0}
+      <nav className="transport" aria-label={t('浏览专辑', 'Browse albums')}>
+        <button className="arrow" aria-label={t('上一张', 'Previous album')} disabled={position <= 0}
           onClick={() => settle(target.current - 1)}><ChevronLeft /></button>
-        <input type="range" min="0" max={last || 1} value={focus} disabled={!last} aria-label="专辑位置"
+        <input type="range" min="0" max={last || 1} value={focus} disabled={!last} aria-label={t('专辑位置', 'Album position')}
           aria-valuetext={albums[focus].title}
           onChange={event => {
             interrupt()
@@ -228,7 +232,7 @@ export function CoverFlow({ albums, selected, sort, flipped, onSelect, caption, 
             setMoving(true)
             wheelEnd.current = window.setTimeout(() => settle(current.current), 110)
           }} />
-        <button className="arrow" aria-label="下一张" disabled={position >= last}
+        <button className="arrow" aria-label={t('下一张', 'Next album')} disabled={position >= last}
           onClick={() => settle(target.current + 1)}><ChevronRight /></button>
       </nav>
       <div className="foot-side">{footRight}</div>

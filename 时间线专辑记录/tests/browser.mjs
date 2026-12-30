@@ -123,11 +123,97 @@ async function verifyEdition(query, title, count) {
   await button('返回搜索结果').click()
 }
 
+async function checkControls() {
+  const failures = await page.evaluate(() => {
+    const problems = []
+    const selectors = ['.identity', '.sort', '.tools', '.transport', '.foot-link']
+    const controls = [...document.querySelectorAll(selectors.join(','))]
+    for (const [i, control] of controls.entries()) {
+      const a = control.getBoundingClientRect()
+      if (a.x < 0 || a.right > innerWidth + 1) problems.push(control.className)
+      for (const other of controls.slice(i + 1)) {
+        const b = other.getBoundingClientRect()
+        if (a.x < b.right && b.x < a.right && a.y < b.bottom && b.y < a.bottom) {
+          problems.push([control.className, other.className])
+        }
+      }
+    }
+    for (const node of document.querySelectorAll('.toolbar, dialog[open], dialog[open] .finished, .overview')) {
+      if (node.scrollWidth > node.clientWidth + 1) problems.push(node.className)
+    }
+    return problems
+  })
+  assert.deepEqual(failures, [], JSON.stringify({ viewport: page.viewportSize(), failures }))
+}
+
+async function verifyLanguageSwitch() {
+  const date = page.locator('.date')
+  const albumTitle = await title.innerText()
+  await button('English').click()
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+  assert.equal(await page.title(), 'Spun · Album timeline')
+  assert.equal(await title.innerText(), albumTitle)
+  assert.equal(await date.innerText(), 'October 10, 2007')
+  assert.equal(await button('Released').getAttribute('aria-pressed'), 'true')
+  await button('Finished').click()
+  await button('Next album').click()
+  await expectFocus('Kind of Blue')
+  assert.equal(await date.innerText(), 'Not finished yet')
+  await button('Released').click()
+  assert.equal(await date.innerText(), '1959')
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await button('Log an album').waitFor()
+  await page.setViewportSize({ width: 320, height: 568 })
+  await button('Unsynced').click()
+  await page.getByLabel('GitHub access token').waitFor()
+  await button('Connect and sync').click()
+  assert.equal(await page.getByRole('alert').innerText(), 'Enter your GitHub access token.')
+  await checkControls()
+  await button('Close').click()
+  await button('Log an album').click()
+  assert.equal(await page.getByLabel('iTunes region').locator('option:checked').innerText(), 'United States')
+  await button('Enter manually').click()
+  await button('Add album').click()
+  assert.equal(await page.getByRole('alert').innerText(), 'Enter the album title and artist.')
+  await checkControls()
+  await button('Close').click()
+  await page.getByRole('button', { name: /^My albums/ }).click()
+  await page.getByLabel('Find an album or artist').fill('Radiohead')
+  await page.locator('.jump-item').click()
+  await expectFocus('In Rainbows')
+  await front.click()
+  await button('Edit review').waitFor()
+  await checkControls()
+  assert.equal(await back.locator('.album-review').innerText(), 'In Rainbows · Radiohead')
+  assert.equal(await back.locator('.song-review').innerText(), '15 Step')
+  assert.equal(await score(back.locator('.overview'), 4).getAttribute('aria-pressed'), 'mixed')
+  await button('Note · 15 Step').click()
+  assert.equal(await page.getByLabel('Review or note').inputValue(), '15 Step')
+  await button('Done').click()
+  await button('Remove album').click()
+  await button('Cancel').click()
+  await button('Back to cover').click()
+  await button('中文').click()
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN')
+  assert.equal(await title.innerText(), albumTitle)
+  assert.equal(await date.innerText(), '2007年10月10日')
+  await page.goto(new URL('?lang=en', url).href, { waitUntil: 'domcontentloaded' })
+  await button('Log an album').waitFor()
+  await button('中文').click()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await button('记录新专辑').waitFor()
+  console.log('语言切换、日期、点评、评分、录入、同步表单和重新打开网页检查通过。')
+}
+
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   await front.waitFor()
   for (const [width, height] of [[1440, 900], [1024, 768], [820, 1180], [768, 1024], [390, 844], [375, 667], [320, 568], [844, 390], [1366, 768]]) {
     await verifyLayout(width, height)
+    await checkControls()
+    await button('English').click()
+    await checkControls()
+    await button('中文').click()
   }
   assert.equal(await title.textContent(), 'In Rainbows')
   await page.waitForFunction(() => document.querySelector('.current .art')?.naturalWidth >= 600)
@@ -211,6 +297,7 @@ try {
   await button('本机待同步').click()
   await page.getByLabel('GitHub 访问令牌').waitFor()
   await page.keyboard.press('Escape')
+  await verifyLanguageSwitch()
   assert.deepEqual(errors, [])
   console.log('封面倾斜、居中、空白区域手势、详情弹窗、搜索、手动录入、半星、点评、重新加载和三种排序通过。')
 } finally {

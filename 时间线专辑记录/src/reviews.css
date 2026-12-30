@@ -105,6 +105,8 @@
   .album-identity { text-align: center; }
   .liner-heading strong { font-size: 14px; }
   .finished { padding-left: 10px; }
+  .finished button:first-child { text-wrap: balance; }
+  .finished input[type=date], .finished .icon { flex-shrink: 0; }
   .song-review { margin-inline: 30px 15px; }
   .review-section { padding: 14px; }
   .album-review { font-size: 14px; }

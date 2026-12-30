@@ -162,4 +162,6 @@
   .catalog-row img, .catalog-cover { width: 52px; height: 52px; }
   .catalog-search { gap: 6px; }
   .catalog-search select { max-width: 37%; }
+  .catalog-search:lang(en) { flex-direction: column; align-items: stretch; }
+  .catalog-search:lang(en) select { max-width: none; }
 }

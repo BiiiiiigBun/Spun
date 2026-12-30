@@ -1,18 +1,22 @@
 import equal from 'fast-deep-equal'
+import { LocalizedError } from './messages.ts'
 import type { Album, Track } from './model.ts'
 
 type Resolution = 'local' | 'remote' | undefined
 
-export class MergeConflict extends Error {
-  constructor(item: string, field: string) {
-    super(`《${item}》的${field}在两台设备上都有修改，请选择保留的版本。`)
-    this.name = 'MergeConflict'
-  }
+const fieldNames: Record<string, [string, string]> = {
+  rating: ['评分', 'rating'], review: ['点评', 'review'], finishedOn: ['听完日期', 'completion date'],
+  artist: ['歌手', 'artist'], title: ['名称', 'title'], artwork: ['封面', 'cover'],
+  releaseDate: ['发行日期', 'release date'], addedAt: ['添加时间', 'date added'], entry: ['记录', 'entry'],
 }
 
-const fieldNames: Record<string, string> = {
-  rating: '评分', review: '点评', finishedOn: '听完日期', artist: '歌手',
-  title: '名称', artwork: '封面', releaseDate: '发行日期', addedAt: '添加时间',
+export class MergeConflict extends LocalizedError {
+  constructor(item: string, field: string) {
+    const [zh, en] = fieldNames[field] ?? ['资料', 'details']
+    super(`《${item}》的${zh}在两台设备上都有修改，请选择保留的版本。`,
+      `The ${en} for “${item}” changed on both devices. Choose which version to keep.`)
+    this.name = 'MergeConflict'
+  }
 }
 
 function resolve<T>(local: T, remote: T, resolution: Resolution, title: string, field: string): T {
@@ -31,14 +35,15 @@ function mergeFields<T extends { title: string }>(
     if (local[field] === base[field] || local[field] === remote[field]) continue
     merged[field] = remote[field] === base[field]
       ? local[field]
-      : resolve(local[field], remote[field], resolution, base.title, fieldNames[field] ?? '资料')
+      : resolve(local[field], remote[field], resolution, base.title, field)
   }
   return merged
 }
 
 function indexById<T extends Album | Track>(items: T[]) {
   const index = new Map(items.map(item => [item.id, item]))
-  if (index.size !== items.length) throw new Error('专辑或曲目的编号重复，无法合并记录。')
+  if (index.size !== items.length) throw new LocalizedError('专辑或曲目的编号重复，无法合并记录。',
+    'Spun cannot merge entries with duplicate album or track IDs.')
   return index
 }
 
@@ -61,7 +66,7 @@ function mergeById<T extends Album | Track>(
     else {
       // 两边各自添加了相同编号的内容，或者删除与修改同时发生。
       const title = before?.title ?? here?.title ?? there!.title
-      result = resolve(here, there, resolution, title, '记录')
+      result = resolve(here, there, resolution, title, 'entry')
     }
     if (result) merged.push(result)
   }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LocalizedError } from './messages.ts'
 import { albumSchema, type Album, type Track } from './model.ts'
 
 const responseSchema = z.object({
@@ -43,7 +44,9 @@ function requestInBrowser(url: URL, signal: AbortSignal) {
     function receive(event: MessageEvent) {
       if (event.source !== frame.contentWindow || event.origin !== 'null') return
       cleanup()
-      if (event.data === null) reject(new Error('iTunes 暂时无法响应，请稍后重试。'))
+      if (event.data === null) reject(new LocalizedError(
+        'iTunes 暂时无法响应，请稍后重试。', 'iTunes is unavailable. Please try again later.',
+      ))
       else resolve(event.data)
     }
     window.addEventListener('message', receive)
@@ -54,8 +57,10 @@ function requestInBrowser(url: URL, signal: AbortSignal) {
 
 async function requestJson(url: URL, signal: AbortSignal) {
   const response = await fetch(url, { credentials: 'omit', signal })
-  if (response.status === 429) throw new Error('搜索次数过多，请稍后重试。')
-  if (!response.ok) throw new Error(`iTunes 请求失败（${response.status}）。`)
+  if (response.status === 429) throw new LocalizedError('搜索次数过多，请稍后重试。', 'Too many searches. Please try again later.')
+  if (!response.ok) throw new LocalizedError(
+    `iTunes 请求失败（${response.status}）。`, `The iTunes request failed (HTTP ${response.status}).`,
+  )
   return response.json()
 }
 
@@ -175,7 +180,10 @@ export async function lookupAlbum(collectionId: number, country = 'US', signal?:
     const songs = results.filter(item => item.kind === 'song' && item.collectionId === collectionId)
     if (songs.length) return makeAlbum(describeCollection(collection, region), songs)
   }
-  throw new Error('iTunes 暂未提供这张专辑的曲目，可以手动填写。')
+  throw new LocalizedError(
+    'iTunes 暂未提供这张专辑的曲目，可以手动填写。',
+    'iTunes has no track list for this album. You can enter it manually.',
+  )
 }
 
 function makeAlbum({ trackCount: _, ...album }: SearchResult, songs: unknown[]): Album {

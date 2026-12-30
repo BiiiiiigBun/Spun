@@ -15,6 +15,9 @@ test('五颗星分别支持整数和半星，点击其他星星时评为整数',
 test('日期显示保留发行日期和设备当地的日历日期', () => {
   assert.equal(displayDate(discovery[6], 'releaseDate'), '2007年10月10日')
   assert.equal(displayDate(discovery[6], 'finishedOn'), '尚未听完')
+  assert.equal(displayDate(discovery[6], 'releaseDate', 'en'), 'October 10, 2007')
+  assert.equal(displayDate(discovery[6], 'finishedOn', 'en'), 'Not finished yet')
+  assert.equal(displayDate(discovery[6], 'addedAt', 'en'), 'Date unknown')
   const now = new Date()
   assert.equal(today(now), new Intl.DateTimeFormat('sv-SE').format(now))
 })

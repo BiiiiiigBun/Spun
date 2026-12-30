@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal'
 import { Base64 } from 'js-base64'
 import { z } from 'zod'
+import { LocalizedError } from './messages.ts'
 import { albumSchema, type Album } from './model.ts'
 import { mergeAlbums } from './merge.ts'
 
@@ -19,17 +20,19 @@ const librarySchema = z.strictObject({ version: z.literal(1), albums: z.array(al
 
 function validateLibrary(value: unknown) {
   const data = librarySchema.safeParse(value)
-  if (!data.success) throw new Error('专辑资料格式不正确，请检查 data/albums.json。')
+  if (!data.success) throw new LocalizedError('专辑资料格式不正确，请检查 data/albums.json。',
+    'The album data has an invalid format. Check data/albums.json.')
   const { albums } = data.data
   const unique = (items: { id: string }[]) => new Set(items.map(item => item.id)).size === items.length
   if (!unique(albums) || albums.some(album => !unique(album.tracks))) {
-    throw new Error('专辑或曲目的编号重复，请检查 data/albums.json。')
+    throw new LocalizedError('专辑或曲目的编号重复，请检查 data/albums.json。',
+      'Check data/albums.json for duplicate album or track IDs.')
   }
   return data.data
 }
 
 async function request(token: string, resource: string, accept: string, body?: string) {
-  if (!token.trim()) throw new Error('请填写 GitHub 访问令牌。')
+  if (!token.trim()) throw new LocalizedError('请填写 GitHub 访问令牌。', 'Enter your GitHub access token.')
   const response = await fetch(repo + resource, {
     method: body ? 'PUT' : 'GET', body, cache: 'no-store', redirect: 'error',
     signal: AbortSignal.timeout(45_000),
@@ -39,17 +42,22 @@ async function request(token: string, resource: string, accept: string, body?: s
       ...(body && { 'Content-Type': 'application/json' }),
     },
   }).catch(() => {
-    throw new Error('无法连接 GitHub，请检查网络后重试。')
+    throw new LocalizedError('无法连接 GitHub，请检查网络后重试。',
+      'Could not reach GitHub. Check your connection and try again.')
   })
   if (response.ok || (body && response.status === 409)) return response
-  if (response.status === 401) throw new Error('GitHub 访问令牌无效或已过期，请重新连接。')
+  if (response.status === 401) throw new LocalizedError('GitHub 访问令牌无效或已过期，请重新连接。',
+    'Your GitHub access token is invalid or has expired. Reconnect with a new token.')
   if (response.status === 429 || response.headers.get('X-RateLimit-Remaining') === '0') {
-    throw new Error('GitHub 暂时限制了请求次数，请稍后重试。')
+    throw new LocalizedError('GitHub 暂时限制了请求次数，请稍后重试。',
+      'GitHub has temporarily limited requests. Try again later.')
   }
   if (response.status === 403 || response.status === 404) {
-    throw new Error('无法访问 Spun-data 的 data/albums.json，请检查令牌的仓库选择和 Contents 读写权限。')
+    throw new LocalizedError('无法访问 Spun-data 的 data/albums.json，请检查令牌的仓库选择和 Contents 读写权限。',
+      'Cannot access data/albums.json in Spun-data. Check that your token has access to this repository and that Contents is set to Read and write.')
   }
-  throw new Error(`GitHub 同步失败（HTTP ${response.status}），请稍后重试。`)
+  throw new LocalizedError(`GitHub 同步失败（HTTP ${response.status}），请稍后重试。`,
+    `GitHub sync failed (HTTP ${response.status}). Try again later.`)
 }
 
 export async function loadLibrary(token: string): Promise<Snapshot> {
@@ -81,5 +89,6 @@ export async function saveLibrary(token: string, base: Snapshot, albums: Album[]
     // 每次都从用户开始编辑时的版本计算修改，以免把其他设备的变动当作本机编辑。
     pending = mergeAlbums(base.albums, albums, current.albums)
   }
-  throw new Error('其他设备正在更新专辑记录，请稍后重试。')
+  throw new LocalizedError('其他设备正在更新专辑记录，请稍后重试。',
+    'Another device is updating your albums. Try again later.')
 }

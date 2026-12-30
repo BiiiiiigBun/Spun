@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { textByLanguage, type Language } from './messages.ts'
 
 const rating = z.number().min(0).max(5).multipleOf(0.5)
 const date = z.union([z.iso.date(), z.literal('')])
@@ -32,9 +33,6 @@ export const albumSchema = z.strictObject({
 export type Track = z.infer<typeof trackSchema>
 export type Album = z.infer<typeof albumSchema>
 export type Sort = 'releaseDate' | 'addedAt' | 'finishedOn'
-export const sortLabels: Record<Sort, string> = {
-  releaseDate: '发行时间', addedAt: '添加时间', finishedOn: '听完时间',
-}
 
 export function ratingAfterClick(current: number, star: number) {
   return current === star ? star - 0.5 : star
@@ -52,11 +50,14 @@ export function sortAlbums(albums: Album[], sort: Sort) {
   })
 }
 
-export function displayDate(album: Album, sort: Sort) {
-  if (!album[sort]) return sort === 'finishedOn' ? '尚未听完' : '日期未知'
+export function displayDate(album: Album, sort: Sort, language: Language = 'zh') {
+  const t = textByLanguage[language]
+  if (!album[sort]) {
+    return sort === 'finishedOn' ? t('尚未听完', 'Not finished yet') : t('日期未知', 'Date unknown')
+  }
   const value = sort === 'addedAt' ? today(new Date(album.addedAt)) : album[sort]
-  if (value.length === 4) return value + ' 年'
-  return new Intl.DateTimeFormat('zh-CN', {
+  if (value.length === 4) return t(value + ' 年', value)
+  return new Intl.DateTimeFormat(t('zh-CN', 'en-US'), {
     year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
   }).format(new Date(value))
 }
